@@ -1,0 +1,29 @@
+# Only source files, documentation and the reviewed preview images belong here.
+/*
+!/.gitignore
+!/README.md
+!/使用说明.md
+!/源码/
+/源码/*
+!/源码/*.swift
+!/源码/*.c
+!/源码/Info.plist
+!/源码/build.sh
+!/源码/预览/
+/源码/预览/*
+!/源码/预览/今日样式预览.png
+!/源码/预览/双行显示预览.png
+!/源码/预览/数码刻度预览.png
+!/源码/预览/菜单栏配色预览.png
+
+# Local usage, screenshots, builds and backups
+数据/
+.备份/
+.build/
+*.app/
+*.bundle/
+*.json
+*.zip
+*.log
+.env*
+.DS_Store
