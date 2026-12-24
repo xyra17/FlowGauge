@@ -254,7 +254,7 @@ struct Dashboard:View {
     @State var order:Order = .sum
     @State var panel:Panel?
     @State var filter=""
-    @State var maxRows=6
+    @State var maxRows=4
     @State private var rowWidth:CGFloat=0
     @State private var samplePosition:Double?
     private var sampleIndex:Int? {
@@ -590,12 +590,12 @@ struct Dashboard:View {
             footer(extra)
         }.padding(.horizontal,22).padding(.bottom,2)
         }
-        }.frame(minWidth:730,idealWidth:820,minHeight:520,idealHeight:560)
+        }.frame(minWidth:730,idealWidth:820,minHeight:500,idealHeight:530)
         .background(LinearGradient(colors:theme.backgroundColors,startPoint:.topLeading,endPoint:.bottomTrailing).ignoresSafeArea())
         .environment(\.gaugeTheme,theme)
         .onAppear{DispatchQueue.main.async{searching=false}}
-        .onChange(of:scope){maxRows=10}
-        .onChange(of:span){maxRows=10}
+        .onChange(of:scope){maxRows=4}
+        .onChange(of:span){maxRows=4}
         .sheet(item:$panel){item in
             Group {switch item {
             case .balance:SettingsView(m:m,focusBalance:true)

@@ -31,7 +31,19 @@ final class Monitor:ObservableObject {
         do {
             ledger=try JSONDecoder().decode(Ledger.self,from:Data(contentsOf:file))
             // Migrate older preferences so quota alerts stay limited to mobile hotspot data.
-            if ledger.prefs.scope != .hot { ledger.prefs.scope = .hot; save() }
+            var migrated=false
+            if ledger.prefs.scope != .hot { ledger.prefs.scope = .hot; migrated=true }
+            func renameComet(in map:inout [String:Bucket]) {
+                for key in map.keys {
+                    guard var bucket=map[key],let old=bucket.apps.removeValue(forKey:"CometUpdater") else {continue}
+                    bucket.apps["Comet 后台更新器",default:Bytes()] += old
+                    map[key]=bucket
+                    migrated=true
+                }
+            }
+            renameComet(in:&ledger.hot);renameComet(in:&ledger.other)
+            if let oldPath=ledger.paths.removeValue(forKey:"CometUpdater") { ledger.paths["Comet 后台更新器"]=oldPath;migrated=true }
+            if migrated { save() }
         } catch let error as CocoaError where error.code == .fileReadNoSuchFile {
             // First run in a fresh directory.
         } catch {
