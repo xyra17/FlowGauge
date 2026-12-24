@@ -189,7 +189,8 @@ struct Ledger:Codable {
         return b
     }
     mutating func check(_ date:Date)->[String] {
-        let scope=prefs.scope
+        // Quotas are for carrier data, so ordinary Wi-Fi must never trigger them.
+        let scope:Scope = .hot
         let daily=bucket(scope,.today,date), cycle=bucket(scope,.month,date)
         let day=dayKey(date), month=dayKey(period(date,prefs.reset).0)
         var messages=[String]()
@@ -278,7 +279,7 @@ func identity(_ token:String)->IDInfo {
     if let range=path.range(of:".app/"){
         let bundle=String(path[..<range.upperBound].dropLast())
         let name=(bundle as NSString).lastPathComponent.dropLast(4)
-        let map=["BaiduNetdisk":"百度网盘","TencentMeeting":"腾讯会议","WeChat":"微信","WeCom":"企业微信","NeteaseMusic":"网易云音乐"]
+        let map=["BaiduNetdisk":"百度网盘","TencentMeeting":"腾讯会议","WeChat":"微信","WeCom":"企业微信","NeteaseMusic":"网易云音乐","CometUpdater":"Comet 后台更新器"]
         return IDInfo(name:map[String(name)] ?? String(name),path:bundle)
     }
     if raw.hasPrefix("com.apple.WebKi") {

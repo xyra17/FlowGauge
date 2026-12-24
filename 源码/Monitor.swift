@@ -30,6 +30,8 @@ final class Monitor:ObservableObject {
     func start(){
         do {
             ledger=try JSONDecoder().decode(Ledger.self,from:Data(contentsOf:file))
+            // Migrate older preferences so quota alerts stay limited to mobile hotspot data.
+            if ledger.prefs.scope != .hot { ledger.prefs.scope = .hot; save() }
         } catch let error as CocoaError where error.code == .fileReadNoSuchFile {
             // First run in a fresh directory.
         } catch {

@@ -570,7 +570,7 @@ struct Dashboard:View {
             Text(m.problem.isEmpty ? "应用用量自 "+m.ledger.start.formatted(.dateTime.month().day().hour().minute())+" 起估算"+(extra.sum>0 ? "  ·  含系统补计 "+sizeText(extra.sum):"  ·  含局域网传输"):m.problem)
                 .lineLimit(1).minimumScaleFactor(0.8)
             Spacer(minLength:6)
-            Button {panel = .settings} label:{Label("提醒范围 · "+m.ledger.prefs.scope.rawValue,systemImage:"bell")}.buttonStyle(.plain)
+            Button {panel = .settings} label:{Label("提醒范围 · 手机热点",systemImage:"bell")}.buttonStyle(.plain)
             Rectangle().fill(line).frame(width:1,height:11).padding(.horizontal,5)
             Button("退出"){NSApp.terminate(nil)}.buttonStyle(.plain).help("退出后停止统计。关闭窗口可保留菜单栏监控。")
         }.font(.system(size:10.5)).foregroundStyle(m.problem.isEmpty ? secondaryInk:Color.orange)
@@ -755,7 +755,12 @@ struct SettingsView:View {
             Form {
                 if !focusBalance {
                 Section {
-                    Picker("提醒范围",selection:$prefs.scope){ForEach(Scope.allCases){Text($0.rawValue).tag($0)}}
+                    HStack(spacing:10) {
+                        Image(systemName:"personalhotspot").foregroundStyle(theme.accent).frame(width:18)
+                        Text("提醒范围")
+                        Spacer()
+                        Text("仅手机热点").foregroundStyle(secondaryInk)
+                    }.help("普通网络用量不会触发套餐提醒")
                     field("每天总量",$daily,"GB")
                     field("每个账单周期总量",$monthly,"GB")
                     field("每个应用每天用量",$single,"MB")
