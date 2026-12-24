@@ -763,12 +763,16 @@ struct SettingsView:View {
                     }.help("普通网络用量不会触发套餐提醒")
                     field("每天总量",$daily,"GB")
                     field("每个账单周期总量",$monthly,"GB")
-                    field("每个应用每天用量",$single,"MB")
+                    VStack(alignment:.leading,spacing:5) {
+                        field("单个应用每日上限",$single,"MB")
+                        Text("默认应用上限。填 0 表示不设限，单独调整请点应用排行右侧的铃铛。")
+                            .font(.caption).foregroundStyle(secondaryInk).fixedSize(horizontal:false,vertical:true)
+                    }
                     Picker("提前提醒",selection:$prefs.early){
                         Text("只在达到上限时提醒").tag(0)
                         ForEach([50,60,70,75,80,85,90,95],id:\.self){Text("\($0)% 和 100%").tag($0)}
                     }
-                } header:{Text("用量上限")} footer:{Text("填 0 关闭对应的提醒。点应用旁的铃铛可单独设限。提醒不会断网。")}
+                } header:{Text("用量上限")} footer:{Text("每天总量限制所有应用合计，单个应用每日上限单独限制每个应用。任意数值填 0 都表示不设限，提醒不会断网。")}
                 }
                 Section {
                     ReadBalance(text:$balance,closeClear:$clear).id("import")
@@ -833,9 +837,12 @@ struct AppLimit:View {
     init(m:Monitor,name:String){self.m=m;self.name=name;_limit=State(initialValue:num(m.ledger.prefs.custom[name] ?? m.ledger.prefs.single))}
     var body:some View {
         VStack(alignment:.leading,spacing:15){
-            Text(name+" · 每日预警").font(.title3.bold())
-            HStack{Text("上传与下载合计");Spacer();TextField("上限",text:$limit).frame(width:100).textFieldStyle(.roundedBorder);Text("MB")}
-            Text("适用于"+m.ledger.prefs.scope.rawValue+"。填 0 不提醒此应用。默认上限为 "+num(m.ledger.prefs.single)+" MB。").font(.callout).foregroundStyle(.secondary)
+            VStack(alignment:.leading,spacing:4) {
+                Text("设置应用每日上限").font(.title3.bold())
+                Text(name).font(.system(size:12,weight:.medium)).foregroundStyle(.secondary)
+            }
+            HStack{Text("每日上限");Spacer();TextField("0 = 不设限",text:$limit).frame(width:112).textFieldStyle(.roundedBorder);Text("MB")}
+            Text("只统计手机热点的上传与下载合计。填 0 表示此应用不设限，恢复默认会使用全局的 "+num(m.ledger.prefs.single)+" MB。").font(.callout).foregroundStyle(.secondary).fixedSize(horizontal:false,vertical:true)
             HStack {
                 Button("恢复默认"){var p=m.ledger.prefs;p.custom.removeValue(forKey:name);m.apply(p,balanceGB:nil);dismiss()}
                 Spacer();Button("取消"){dismiss()}.keyboardShortcut(.cancelAction)
