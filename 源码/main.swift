@@ -49,10 +49,11 @@ class AppDelegate:NSObject,NSApplicationDelegate,NSWindowDelegate {
         m.alert={ [weak self] notes in self?.notify(notes) }
         m.statusChanged={ [weak self] in self?.refresh() }
         m.start();refresh()
-        let view=NSHostingController(rootView:Dashboard(m:m,scope:m.live ?? .hot))
+        let view=NSHostingController(rootView:Dashboard(m:m,scope:m.ledger.prefs.barScope ?? .hot))
         window=NSWindow(contentViewController:view)
         window.title="流量表";window.titleVisibility = .hidden;window.titlebarAppearsTransparent=true
         window.styleMask=[.titled,.closable,.miniaturizable,.resizable]
+        window.backgroundColor=NSColor(dashboardBackground);window.titlebarSeparatorStyle = .none
         window.isReleasedWhenClosed=false
         window.setContentSize(NSSize(width:780,height:min(700,(NSScreen.main?.visibleFrame.height ?? 795)-52)))
         window.center();window.delegate=self
