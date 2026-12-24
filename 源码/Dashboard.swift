@@ -9,9 +9,10 @@ private func adaptive(_ light:Int,_ dark:Int)->Color {
     })
 }
 private enum GaugeTheme:String,CaseIterable {
-    case champagne="香槟金", arctic="冰川蓝", jade="松石绿"
+    case aurora="极光彩", champagne="香槟金", arctic="冰川蓝", jade="松石绿"
     var accent:Color {
         switch self {
+        case .aurora:return adaptive(0x087E86,0x7BE8E0)
         case .champagne:return adaptive(0x86561C,0xEAC48B)
         case .arctic:return adaptive(0x305D91,0xA4CBF6)
         case .jade:return adaptive(0x176758,0x84D3B7)
@@ -19,6 +20,7 @@ private enum GaugeTheme:String,CaseIterable {
     }
     var upload:Color {
         switch self {
+        case .aurora:return adaptive(0x6E4A9E,0xC8ACFF)
         case .champagne:return adaptive(0x456283,0xA3BBD5)
         case .arctic:return adaptive(0x705197,0xC3AEDF)
         case .jade:return adaptive(0x884D29,0xE2AC8C)
@@ -26,6 +28,7 @@ private enum GaugeTheme:String,CaseIterable {
     }
     var downloadBar:Color {
         switch self {
+        case .aurora:return adaptive(0x129C8B,0x5CE4B5)
         case .champagne:return adaptive(0xB08649,0xDBB581)
         case .arctic:return adaptive(0x5789BB,0x91B9E4)
         case .jade:return adaptive(0x388D76,0x73BCA4)
@@ -33,9 +36,28 @@ private enum GaugeTheme:String,CaseIterable {
     }
     var uploadBar:Color {
         switch self {
+        case .aurora:return adaptive(0x9B70D0,0xB995FF)
         case .champagne:return adaptive(0x6886A7,0x92AAC3)
         case .arctic:return adaptive(0x9470B2,0xB49FD5)
         case .jade:return adaptive(0xB37554,0xCE9C7D)
+        }
+    }
+    var traceColors:[Color] {
+        switch self {
+        case .aurora:return [adaptive(0x0A9C91,0x6FF5D0),adaptive(0x427CDA,0x8CC7FF),adaptive(0x9259C8,0xD0A7FF)]
+        default:return [accent,downloadBar]
+        }
+    }
+    var backgroundColors:[Color] {
+        switch self {
+        case .aurora:return [adaptive(0xF3FBFC,0x101A23),adaptive(0xFCFDFE,0x11131B),adaptive(0xF8F4FC,0x171422)]
+        default:return [dashboardBackground,dashboardBackground]
+        }
+    }
+    var sidebarColors:[Color] {
+        switch self {
+        case .aurora:return [adaptive(0xEAF7F5,0x172A31),adaptive(0xF2ECF9,0x211A2C)]
+        default:return [panelColor,panelColor]
         }
     }
 }
@@ -90,7 +112,7 @@ private struct RateTrace:View {
             var area=trace;area.addLine(to:CGPoint(x:end.x,y:h+3.5))
             area.addLine(to:CGPoint(x:3.5,y:h+3.5));area.closeSubpath()
             ctx.fill(area,with:.linearGradient(Gradient(colors:[theme.downloadBar.opacity(0.3),theme.downloadBar.opacity(0.025)]),startPoint:.zero,endPoint:CGPoint(x:0,y:h)))
-            ctx.stroke(trace,with:.color(theme.accent),style:StrokeStyle(lineWidth:1.45,lineCap:.round,lineJoin:.round))
+            ctx.stroke(trace,with:.linearGradient(Gradient(colors:theme.traceColors),startPoint:.zero,endPoint:CGPoint(x:size.width,y:0)),style:StrokeStyle(lineWidth:1.55,lineCap:.round,lineJoin:.round))
             var dot=end
             if let samplePosition {
                 dot=points[Int((samplePosition*Double(points.count-1)).rounded())]
@@ -232,7 +254,7 @@ struct Dashboard:View {
     @State var order:Order = .sum
     @State var panel:Panel?
     @State var filter=""
-    @State var maxRows=10
+    @State var maxRows=6
     @State private var rowWidth:CGFloat=0
     @State private var samplePosition:Double?
     private var sampleIndex:Int? {
@@ -335,7 +357,7 @@ struct Dashboard:View {
                 }
             }.padding(.horizontal,9).padding(.bottom,18)
         }.padding(.horizontal,12).padding(.top,6).frame(width:178)
-            .background(LinearGradient(colors:[adaptive(0xF5F3EF,0x202024),panelColor,adaptive(0xF0EEE9,0x19191C)],startPoint:.top,endPoint:.bottom).ignoresSafeArea())
+            .background(LinearGradient(colors:theme.sidebarColors,startPoint:.topLeading,endPoint:.bottomTrailing).ignoresSafeArea())
             .overlay(alignment:.trailing){line.frame(width:0.7)}
     }
     private func workspace(_ b:Bucket,_ first:Date,_ last:Date,_ extra:Bytes)->some View {
@@ -529,7 +551,7 @@ struct Dashboard:View {
                         row(entry.key,entry.value,i+1,peak,b.total.sum)
                     }
                     if rows.count>maxRows {
-                        Button("再显示 \(min(30,rows.count-maxRows)) 个应用"){maxRows+=30}.buttonStyle(.plain).foregroundStyle(theme.accent).padding(12)
+                        Button("再显示 \(min(12,rows.count-maxRows)) 个应用"){maxRows+=30}.buttonStyle(.plain).foregroundStyle(theme.accent).padding(12)
                     }
                     if extra.sum>0 && filter.isEmpty {
                         row("系统补计",extra,0,peak,b.total.sum).help("启动前或短暂断连期间可核实的流量，已计入总量。")
@@ -568,8 +590,8 @@ struct Dashboard:View {
             footer(extra)
         }.padding(.horizontal,22).padding(.bottom,2)
         }
-        }.frame(minWidth:730,idealWidth:820,minHeight:575,idealHeight:700)
-        .background(dashboardBackground.ignoresSafeArea())
+        }.frame(minWidth:730,idealWidth:820,minHeight:520,idealHeight:560)
+        .background(LinearGradient(colors:theme.backgroundColors,startPoint:.topLeading,endPoint:.bottomTrailing).ignoresSafeArea())
         .environment(\.gaugeTheme,theme)
         .onAppear{DispatchQueue.main.async{searching=false}}
         .onChange(of:scope){maxRows=10}

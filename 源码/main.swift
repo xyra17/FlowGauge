@@ -55,9 +55,11 @@ class AppDelegate:NSObject,NSApplicationDelegate,NSWindowDelegate {
         window.styleMask=[.titled,.closable,.miniaturizable,.resizable]
         window.backgroundColor=NSColor(dashboardBackground);window.titlebarSeparatorStyle = .none
         window.isReleasedWhenClosed=false
-        window.setContentSize(NSSize(width:780,height:min(700,(NSScreen.main?.visibleFrame.height ?? 795)-52)))
+        window.setContentSize(NSSize(width:820,height:560))
         window.center();window.delegate=self
         if !window.setFrameAutosaveName("FlowGauge.main"){window.center()}
+        // Keep the dashboard compact on launch, even if an older frame was saved.
+        window.setContentSize(NSSize(width:820,height:560));window.center()
         if !CommandLine.arguments.contains("--background") {show()}
         #if DEBUGBAR
         DispatchQueue.main.asyncAfter(deadline:.now()+4) { [weak self] in
