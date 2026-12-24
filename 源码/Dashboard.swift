@@ -694,6 +694,33 @@ struct BarPreview:View {
         }.frame(minHeight:24)
     }
 }
+private struct SheetHeader:View {
+    @Environment(\.gaugeTheme) private var theme
+    let title:String
+    let subtitle:String
+    let icon:String
+    let actionTitle:String?
+    let action:()->Void
+    var body:some View {
+        HStack(spacing:12) {
+            ZStack {
+                RoundedRectangle(cornerRadius:10).fill(theme.accent.opacity(0.14))
+                Image(systemName:icon).font(.system(size:16,weight:.semibold)).foregroundStyle(theme.accent)
+            }.frame(width:34,height:34)
+            VStack(alignment:.leading,spacing:2) {
+                Text(title).font(.system(size:19,weight:.semibold))
+                Text(subtitle).font(.system(size:11)).foregroundStyle(secondaryInk)
+            }
+            Spacer(minLength:12)
+            if let actionTitle {
+                Button(actionTitle,action:action).buttonStyle(.borderedProminent).tint(theme.accent).controlSize(.regular)
+            }
+        }
+        .padding(.horizontal,20).padding(.top,17).padding(.bottom,14)
+        .background(theme.accent.opacity(0.045))
+        .overlay(alignment:.bottom) {Rectangle().fill(theme.accent.opacity(0.16)).frame(height:1)}
+    }
+}
 struct SettingsView:View {
     @Environment(\.gaugeTheme) private var theme
     @ObservedObject var m:Monitor
@@ -716,11 +743,15 @@ struct SettingsView:View {
         _single=State(initialValue:num(p.single));_warning=State(initialValue:num(p.warning))
     }
     func field(_ title:String,_ text:Binding<String>,_ unit:String)->some View {
-        HStack{Text(title);Spacer();TextField("",text:text).labelsHidden().accessibilityLabel(title).textFieldStyle(.roundedBorder).multilineTextAlignment(.trailing).frame(width:95);Text(unit).foregroundStyle(.secondary).frame(width:29,alignment:.leading)}
+        HStack(spacing:10) {Text(title);Spacer();TextField("",text:text).labelsHidden().accessibilityLabel(title).textFieldStyle(.roundedBorder).multilineTextAlignment(.trailing).frame(width:95);Text(unit).foregroundStyle(secondaryInk).frame(width:29,alignment:.leading)}
     }
     var body:some View {
         VStack(spacing:0) {
-            HStack{Text(focusBalance ? "校准通用流量余额":"预警设置").font(.title2.bold());Spacer();if !focusBalance {Button("测试提醒"){m.alert(["测试成功 · 达到设定用量时会在桌面弹出提醒。"])}}}.padding(20)
+            SheetHeader(title:focusBalance ? "校准通用流量余额":"预警设置",
+                        subtitle:focusBalance ? "导入运营商截图，或手动填写剩余通用流量":"设置额度、提醒时机和菜单栏显示方式",
+                        icon:focusBalance ? "chart.pie.fill":"slider.horizontal.3",
+                        actionTitle:focusBalance ? nil:"测试提醒",
+                        action:{m.alert(["测试成功 · 达到设定用量时会在桌面弹出提醒。"])})
             Form {
                 if !focusBalance {
                 Section {
@@ -746,66 +777,47 @@ struct SettingsView:View {
                 } header:{Text("手机套餐")} footer:{Text("余额留空保留原记录。仅扣除校准后本机热点用量，无法获知手机或其他设备消耗。新周期需重新校准。")}
                 if !focusBalance {
                 Section {
-                    Picker("统计范围",selection:Binding(get:{prefs.barScope ?? .hot},set:{prefs.barScope=$0})){
-                        ForEach(Scope.allCases){Text($0.rawValue).tag($0)}
-                    }
-                    Picker("显示布局",selection:Binding(get:{prefs.layout},set:{prefs.barLayout=$0})){
-                        ForEach(BarLayout.allCases,id:\.self){Text($0.label).tag($0)}
-                    }
+                    Picker("统计范围",selection:Binding(get:{prefs.barScope ?? .hot},set:{prefs.barScope=$0})){ForEach(Scope.allCases){Text($0.rawValue).tag($0)}}
+                    Picker("显示布局",selection:Binding(get:{prefs.layout},set:{prefs.barLayout=$0})){ForEach(BarLayout.allCases,id:\.self){Text($0.label).tag($0)}}
                     Toggle(prefs.layout == .today && prefs.singleStyle == "metric" ? "在下方显示 TODAY":"显示周期标签",isOn:Binding(get:{!(prefs.compactBar ?? true)},set:{prefs.compactBar = !$0}))
                     if prefs.layout == .today {
-                        Picker("今日样式",selection:Binding(get:{prefs.singleStyle},set:{prefs.showGauge=($0 != "plain");prefs.barStyle=$0})){
-                            Text("标准数字").tag("metric")
-                            Text("圆体数字").tag("plain")
-                            Text("数码刻度").tag("digital")
-                            Text("进度圆环").tag("ring")
-                        }
-                        if prefs.singleStyle == "metric" {
-                            Toggle("显示收发箭头",isOn:Binding(get:{prefs.barArrows ?? true},set:{prefs.barArrows=$0}))
-                        }
-                        if prefs.usesProgress && ((prefs.barScope ?? .hot) != prefs.scope || (valid(daily) ?? 0)==0) {
-                            Text("要显示每日进度，请设置每天总量，并让统计范围和提醒范围保持一致。").font(.caption).foregroundStyle(.secondary)
-                        }
+                        Picker("今日样式",selection:Binding(get:{prefs.singleStyle},set:{prefs.showGauge=($0 != "plain");prefs.barStyle=$0})){Text("标准数字").tag("metric");Text("圆体数字").tag("plain");Text("数码刻度").tag("digital");Text("进度圆环").tag("ring")}
+                        if prefs.singleStyle == "metric" {Toggle("显示收发箭头",isOn:Binding(get:{prefs.barArrows ?? true},set:{prefs.barArrows=$0}))}
+                        if prefs.usesProgress && ((prefs.barScope ?? .hot) != prefs.scope || (valid(daily) ?? 0)==0) {Text("要显示每日进度，请设置每天总量，并让统计范围和提醒范围保持一致。").font(.caption).foregroundStyle(.secondary)}
                     }
                     if !prefs.usesProgress || (prefs.barScope ?? .hot) != prefs.scope || (valid(daily) ?? 0)==0 {
-                        Picker("字号（磅）",selection:Binding(get:{prefs.textSize},set:{prefs.barTextSize=$0})){
-                            ForEach(BarTextSize.allCases,id:\.self){size in
-                                Text(num(Double(size.points(paired:prefs.layout.paired)))).tag(size)
-                            }
-                        }.pickerStyle(.segmented)
-                        Picker("数字配色",selection:Binding(get:{prefs.palette},set:{prefs.barPalette=$0})){
-                            ForEach(BarPalette.allCases,id:\.self){Text($0.label).tag($0)}
-                        }.pickerStyle(.segmented)
+                        Picker("字号（磅）",selection:Binding(get:{prefs.textSize},set:{prefs.barTextSize=$0})){ForEach(BarTextSize.allCases,id:\.self){size in Text(num(Double(size.points(paired:prefs.layout.paired)))).tag(size)}}.pickerStyle(.segmented)
+                        Picker("数字配色",selection:Binding(get:{prefs.palette},set:{prefs.barPalette=$0})){ForEach(BarPalette.allCases,id:\.self){Text($0.label).tag($0)}}.pickerStyle(.segmented)
                     }
                     BarPreview(ledger:m.ledger,prefs:prefs,limit:valid(daily) ?? 0)
                 } header:{Text("菜单栏")} footer:{Text("本周从周一开始，本月从 1 日开始。只统计本机有记录的用量。")}
                 Section {
-                    Picker("当前网络识别",selection:$prefs.trackMode){
-                        Text("自动识别").tag(0);Text("始终当作手机热点").tag(1);Text("始终当作普通网络").tag(2)
-                    }
+                    Picker("当前网络识别",selection:$prefs.trackMode){Text("自动识别").tag(0);Text("始终当作手机热点").tag(1);Text("始终当作普通网络").tag(2)}
                     Toggle("登录时启动",isOn:$login)
                     if !loginError.isEmpty {Text(loginError).foregroundStyle(.orange)}
                 } footer:{Text("自动识别依据 iPhone 热点网段和系统的计费网络标记。手动模式会保持到再次修改。")}
                 }
-            }.formStyle(.grouped)
-            Divider()
-            HStack {
+            }
+            .formStyle(.grouped)
+            .scrollContentBackground(.hidden)
+            .background(dashboardBackground)
+            .listRowBackground(panelColor.opacity(0.78))
+            .listRowSeparatorTint(line)
+            Divider().overlay(theme.accent.opacity(0.16))
+            HStack(spacing:10) {
                 let ok=[daily,monthly,single,warning].allSatisfy{valid($0) != nil} && (balance.isEmpty || valid(balance) != nil)
-                if !ok {Text("请输入有效的非负数字").foregroundStyle(.red)}
+                if !ok {Label("请输入有效的非负数字",systemImage:"exclamationmark.triangle.fill").font(.caption).foregroundStyle(.red)}
                 Spacer()
                 Button("取消"){dismiss()}.keyboardShortcut(.cancelAction)
                 Button("保存"){
                     loginError=""
-                    if login != (SMAppService.mainApp.status == .enabled) {
-                        do { if login {try SMAppService.mainApp.register()} else {try SMAppService.mainApp.unregister()} }
-                        catch {loginError="未能修改登录项，已保留其他设置。";login=SMAppService.mainApp.status == .enabled}
-                    }
+                    if login != (SMAppService.mainApp.status == .enabled) {do {if login {try SMAppService.mainApp.register()} else {try SMAppService.mainApp.unregister()}} catch {loginError="未能修改登录项，已保留其他设置。";login=SMAppService.mainApp.status == .enabled}}
                     prefs.daily=valid(daily) ?? 0;prefs.monthly=valid(monthly) ?? 0;prefs.single=valid(single) ?? 0;prefs.warning=valid(warning) ?? 0
                     m.apply(prefs,balanceGB:clear ? nil:valid(balance),clear:clear)
                     if loginError.isEmpty {dismiss()} else {loginError+=" 再次保存即可关闭。";login=SMAppService.mainApp.status == .enabled}
-                }.keyboardShortcut(.defaultAction).disabled(!ok)
-            }.padding(16)
-        }.frame(width:515,height:focusBalance ? 505:min(610,(NSScreen.main?.visibleFrame.height ?? 720)-100)).tint(theme.accent)
+                }.keyboardShortcut(.defaultAction).buttonStyle(.borderedProminent).tint(theme.accent).disabled(!ok)
+            }.padding(.horizontal,18).padding(.vertical,13).background(panelColor.opacity(0.88))
+        }.frame(width:560,height:focusBalance ? 525:min(650,(NSScreen.main?.visibleFrame.height ?? 720)-90)).tint(theme.accent)
     }
 }
 struct AppLimit:View {
@@ -828,14 +840,43 @@ struct AppLimit:View {
     }
 }
 struct History:View {
+    @Environment(\.gaugeTheme) private var theme
     @ObservedObject var m:Monitor
     @Environment(\.dismiss) var dismiss
     var body:some View {
-        VStack{
-            HStack {Text("提醒记录").font(.title2.bold());Spacer();Button("完成"){dismiss()}.keyboardShortcut(.defaultAction)}.padding(16)
-            if m.ledger.alerts.isEmpty {Spacer();Text("还没有触发提醒").foregroundStyle(.secondary);Spacer()}
-            else {List(m.ledger.alerts){item in VStack(alignment:.leading,spacing:4){Text(item.at.formatted(date:.abbreviated,time:.shortened)).foregroundStyle(.secondary).font(.caption);Text(item.message)}.padding(.vertical,5)}}
-        }.frame(width:510,height:375)
+        VStack(spacing:0) {
+            SheetHeader(title:"提醒记录",subtitle:m.ledger.alerts.isEmpty ? "达到额度时会在这里留下记录":"按时间倒序查看最近的提醒",icon:"bell.badge.fill",actionTitle:"完成",action:{dismiss()})
+            HStack(spacing:8) {
+                Image(systemName:"waveform.path.ecg").foregroundStyle(theme.accent)
+                Text(m.ledger.alerts.isEmpty ? "还没有提醒记录":"已记录 \(m.ledger.alerts.count) 条提醒").font(.system(size:12,weight:.medium))
+                Spacer()
+                if !m.ledger.alerts.isEmpty {Text("最近优先").font(.caption).foregroundStyle(secondaryInk)}
+            }.padding(.horizontal,20).padding(.vertical,12).background(theme.accent.opacity(0.045))
+            if m.ledger.alerts.isEmpty {
+                VStack(spacing:10) {
+                    ZStack {Circle().fill(theme.accent.opacity(0.12));Image(systemName:"bell.slash").font(.system(size:22,weight:.medium)).foregroundStyle(theme.accent)}.frame(width:56,height:56)
+                    Text("暂时没有提醒").font(.system(size:15,weight:.semibold))
+                    Text("达到每日、账单周期或单应用上限后，记录会显示在这里。").font(.system(size:11)).foregroundStyle(secondaryInk).multilineTextAlignment(.center)
+                }.frame(maxWidth:.infinity,maxHeight:.infinity).padding(28)
+            } else {
+                ScrollView {
+                    LazyVStack(spacing:0) {
+                        ForEach(m.ledger.alerts) { item in
+                            HStack(alignment:.top,spacing:12) {
+                                RoundedRectangle(cornerRadius:2).fill(theme.accent).frame(width:3,height:40)
+                                VStack(alignment:.leading,spacing:5) {
+                                    Text(item.at.formatted(date:.abbreviated,time:.shortened)).font(.system(size:10,weight:.medium)).foregroundStyle(theme.accent)
+                                    Text(item.message).font(.system(size:13,weight:.medium)).fixedSize(horizontal:false,vertical:true)
+                                }
+                                Spacer(minLength:6)
+                                Image(systemName:"chevron.right").font(.system(size:10,weight:.semibold)).foregroundStyle(secondaryInk.opacity(0.7)).padding(.top,4)
+                            }.padding(.horizontal,20).padding(.vertical,12)
+                            Divider().padding(.leading,35).opacity(0.45)
+                        }
+                    }
+                }.background(panelColor.opacity(0.42))
+            }
+        }.frame(width:540,height:420).background(dashboardBackground).tint(theme.accent)
     }
 }
 struct DailyDetails:View {
@@ -853,31 +894,57 @@ struct DailyDetails:View {
     var body:some View {
         let rows=days.map{($0,m.ledger.bucket(scope,.today,$0).total)}
         let peak=max(1,rows.map{$0.1.sum}.max() ?? 1)
-        VStack(alignment:.leading,spacing:12) {
-            HStack {Text(span.rawValue+" · "+scope.rawValue).font(.title2.bold());Spacer();Button("完成"){dismiss()}.keyboardShortcut(.defaultAction)}
-            Text("每日明细按自然日统计，横条长度以所选时段用量最高的一天为准。").font(.callout).foregroundStyle(.secondary)
-            HStack{Text("日期").frame(maxWidth:.infinity,alignment:.leading);ForEach(["下载","上传","合计"],id:\.self){s in Text(s).frame(width:92,alignment:.trailing)}}.font(.caption).foregroundStyle(.secondary)
-            Divider()
+        let total=rows.reduce(0){$0+$1.1.sum}
+        let recorded=rows.filter{m.ledger.hot[dayKey($0.0)] != nil || m.ledger.other[dayKey($0.0)] != nil}.count
+        VStack(spacing:0) {
+            SheetHeader(title:span.rawValue+" · "+scope.rawValue,subtitle:"按自然日拆分下载、上传与合计用量",icon:"chart.bar.xaxis",actionTitle:"完成",action:{dismiss()})
+            HStack(spacing:10) {
+                SummaryPill(icon:"calendar",label:"记录天数",value:"\(recorded) 天")
+                SummaryPill(icon:"arrow.down",label:"区间合计",value:sizeText(total))
+                Spacer()
+            }.padding(.horizontal,20).padding(.vertical,13)
+            Text("横条以区间内用量最高的一天为基准，帮助你快速定位流量峰值。").font(.system(size:11)).foregroundStyle(secondaryInk).padding(.horizontal,20).padding(.bottom,12)
+            HStack(spacing:10) {
+                Text("日期").frame(width:55,alignment:.leading)
+                Text("用量走势").frame(maxWidth:.infinity,alignment:.leading)
+                Text("下载").frame(width:78,alignment:.trailing)
+                Text("上传").frame(width:78,alignment:.trailing)
+                Text("合计").frame(width:78,alignment:.trailing)
+            }.font(.system(size:10,weight:.medium)).foregroundStyle(secondaryInk).padding(.horizontal,20).padding(.vertical,8).background(theme.accent.opacity(0.07))
             ScrollView {
-                VStack(spacing:12){
-                    ForEach(rows,id:\.0){row in
+                LazyVStack(spacing:0) {
+                    ForEach(rows,id:\.0) { row in
                         let key=dayKey(row.0)
                         let known=(m.ledger.hot[key] != nil || m.ledger.other[key] != nil)
-                        HStack {
-                            Text(String(key.suffix(5))).frame(width:52,alignment:.leading)
-                            GeometryReader {geo in
-                                Capsule().fill(line).overlay(alignment:.leading){Capsule().fill(theme.accent).frame(width:geo.size.width*row.1.sum/peak)}
-                            }.frame(height:6)
+                        HStack(spacing:10) {
+                            Text(String(key.suffix(5))).font(.system(size:12,weight:.medium,design:.rounded)).frame(width:55,alignment:.leading)
+                            GeometryReader { geo in
+                                ZStack(alignment:.leading) {
+                                    Capsule().fill(line.opacity(0.75))
+                                    Capsule().fill(LinearGradient(colors:[theme.downloadBar,theme.accent],startPoint:.leading,endPoint:.trailing)).frame(width:max(5,geo.size.width*row.1.sum/peak))
+                                }
+                            }.frame(height:7)
                             if known {
-                                Text(sizeText(row.1.rx)).frame(width:92,alignment:.trailing)
-                                Text(sizeText(row.1.tx)).frame(width:92,alignment:.trailing)
-                                Text(sizeText(row.1.sum)).fontWeight(.semibold).frame(width:92,alignment:.trailing)
-                            } else {Text("未记录").foregroundStyle(.secondary).frame(width:292,alignment:.trailing)}
-                        }.font(.system(size:12,design:.rounded)).monospacedDigit()
+                                Text(sizeText(row.1.rx)).frame(width:78,alignment:.trailing)
+                                Text(sizeText(row.1.tx)).frame(width:78,alignment:.trailing)
+                                Text(sizeText(row.1.sum)).fontWeight(.semibold).frame(width:78,alignment:.trailing)
+                            } else {
+                                Text("未记录").foregroundStyle(secondaryInk).frame(width:244,alignment:.trailing)
+                            }
+                        }.font(.system(size:11.5,design:.rounded)).monospacedDigit().padding(.horizontal,20).padding(.vertical,10)
+                        Divider().padding(.leading,20).opacity(0.4)
                     }
                 }
-            }
-            Text("本机从 "+m.ledger.start.formatted(.dateTime.month().day().hour().minute())+" 开始按应用统计，总量包含可核实的系统补计。").font(.caption).foregroundStyle(.secondary)
-        }.padding(22).frame(width:565,height:400)
+            }.background(panelColor.opacity(0.36))
+            Text("本机从 "+m.ledger.start.formatted(.dateTime.month().day().hour().minute())+" 开始按应用统计，总量包含可核实的系统补计。").font(.caption).foregroundStyle(secondaryInk).frame(maxWidth:.infinity,alignment:.leading).padding(.horizontal,20).padding(.vertical,12)
+        }.frame(width:595,height:450).background(dashboardBackground).tint(theme.accent)
+    }
+}
+private struct SummaryPill:View {
+    @Environment(\.gaugeTheme) private var theme
+    let icon:String,label:String,value:String
+    var body:some View {
+        HStack(spacing:7) {Image(systemName:icon).font(.system(size:11,weight:.semibold)).foregroundStyle(theme.accent);VStack(alignment:.leading,spacing:1){Text(label).font(.system(size:9)).foregroundStyle(secondaryInk);Text(value).font(.system(size:12,weight:.semibold)).monospacedDigit()}}
+        .padding(.horizontal,10).padding(.vertical,7).background(theme.accent.opacity(0.08),in:RoundedRectangle(cornerRadius:8))
     }
 }
