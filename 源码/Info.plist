@@ -8,8 +8,8 @@
 <key>CFBundleIconFile</key><string>FlowGauge.icns</string>
 <key>CFBundlePackageType</key><string>APPL</string>
 <key>LSMinimumSystemVersion</key><string>15.0</string>
-<key>CFBundleVersion</key><string>14</string>
-<key>CFBundleShortVersionString</key><string>1.11.0</string>
+<key>CFBundleVersion</key><string>15</string>
+<key>CFBundleShortVersionString</key><string>1.11.1</string>
 <key>CFBundleDevelopmentRegion</key><string>zh_CN</string>
 <key>NSDesktopFolderUsageDescription</key><string>流量表需要在应用旁的「数据」文件夹中读取和保存本机流量记录与预警设置。</string>
 <key>LSUIElement</key><true/>

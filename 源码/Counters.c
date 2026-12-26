@@ -17,10 +17,34 @@ int totals(const char *name, uint64_t *rx, uint64_t *tx) {
 }
 int apppath(int pid, char *out) {return proc_pidpath(pid, out, PROC_PIDPATHINFO_MAXSIZE);}
 #include <util.h>
+#include <signal.h>
 #include <fcntl.h>
-int terminalpair(int *master, int *slave) {
-    if(openpty(master,slave,NULL,NULL,NULL)!=0)return -1;
-    fcntl(*master,F_SETFD,FD_CLOEXEC);
-    fcntl(*slave,F_SETFD,FD_CLOEXEC);
-    return 0;
+#include <termios.h>
+
+// nettop polls stdin even in CSV mode. A plain openpty + Process leaves it
+// spinning on EOF when FlowGauge dies. Give it a controlling terminal so the
+// kernel sends SIGHUP on loss of the master, including on SIGKILL or a crash.
+pid_t start_nettop(int *master) {
+    const pid_t owner = getpid();
+    const pid_t child = forkpty(master, NULL, NULL, NULL);
+    if (child < 0) return -1;
+    if (child > 0) {
+        fcntl(*master, F_SETFD, FD_CLOEXEC);
+        return child;
+    }
+
+    // Keep the post-fork path in C and go directly to exec. Do not start a
+    // detached reader if the owner disappeared during terminal setup.
+    struct sigaction action = { .sa_handler = SIG_DFL };
+    sigemptyset(&action.sa_mask);
+    sigaction(SIGHUP, &action, NULL);
+    sigaction(SIGTERM, &action, NULL);
+    sigset_t empty;
+    sigemptyset(&empty);
+    sigprocmask(SIG_SETMASK, &empty, NULL);
+    if (getppid() != owner || tcgetpgrp(STDIN_FILENO) != getpid()) _exit(126);
+    // Low-overhead mode retains the two-second deltas and tunnel interfaces.
+    execl("/usr/bin/nettop", "nettop", "-c", "-n", "-x", "-d", "-L", "0", "-s", "2",
+          "-J", "interface,bytes_in,bytes_out", (char *)NULL);
+    _exit(127);
 }

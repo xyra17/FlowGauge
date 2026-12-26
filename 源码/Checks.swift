@@ -1,6 +1,43 @@
 import Foundation
 @main enum Checks {
+  // Exercise real parent death without touching the installed monitor or its data.
+  static func checkReaderExit(_ signal:Int32) throws {
+    let owner=Process(), pipe=Pipe()
+    owner.executableURL=Bundle.main.executableURL!
+    owner.arguments=["--reader-owner"]
+    owner.standardOutput=pipe
+    try owner.run()
+    let data=pipe.fileHandleForReading.availableData
+    guard let pid=Int32(String(decoding:data,as:UTF8.self).trimmingCharacters(in:.whitespacesAndNewlines)),
+          pid>1, owner.isRunning, kill(pid,0)==0 else {
+        if owner.isRunning {owner.terminate()}
+        fatalError("test reader did not start")
+    }
+    kill(owner.processIdentifier,signal)
+    owner.waitUntilExit()
+    for _ in 0..<100 {
+        if kill(pid,0)<0 && errno==ESRCH {return}
+        usleep(20_000)
+    }
+    fatalError("reader survived its owner: \(pid)")
+  }
   static func main() throws {
+    if CommandLine.arguments.contains("--reader-owner") {
+        let m=Monitor()
+        m.file=FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString+"/session.json")
+        m.startReader()
+        let timeout=Date().addingTimeInterval(4)
+        while !m.parser.header && Date()<timeout {RunLoop.current.run(until:Date().addingTimeInterval(0.02))}
+        guard m.parser.header, let reader=m.proc, reader.isRunning else {m.proc?.terminate();exit(1)}
+        print(reader.processIdentifier);fflush(stdout)
+        RunLoop.current.run(until:Date().addingTimeInterval(6))
+        reader.terminate()
+        exit(1)
+    }
+    try checkReaderExit(SIGTERM)
+    try checkReaderExit(SIGKILL)
+    print("OK: reader exits on TERM and KILL of its owner")
+    if CommandLine.arguments.contains("--reader-only") {return}
     let fmt=ISO8601DateFormatter()
     let day=fmt.date(from:"2026-12-22T15:55:00Z")!
     let tomorrow=day.addingTimeInterval(3600)
@@ -156,7 +193,13 @@ import Foundation
     RunLoop.current.run(until:Date().addingTimeInterval(7.1))
     let result=m.ledger.bucket(.all,.today)
     print("REAL:",m.live?.rawValue ?? "offline",result.total.sum, "ranked", result.apps.count,"attributed",result.apps.values.reduce(Bytes(),+).sum,"samples",m.samples.count, "running",m.proc?.isRunning ?? false)
-    print("parser",m.parser.header,m.parser.first,m.parser.entries.count,m.buffer.count,m.problem);fflush(stdout);m.stop()
+    let reader=m.proc!
+    m.startReader()
+    precondition(reader===m.proc && reader.isRunning)
+    print("parser",m.parser.header,m.parser.first,m.parser.entries.count,m.buffer.count,m.problem);fflush(stdout)
+    m.stop();m.stop()
+    precondition(!reader.isRunning && m.proc==nil && kill(reader.processIdentifier,0) == -1 && errno==ESRCH)
+    print("OK: single reader and normal shutdown")
     try? FileManager.default.removeItem(at:m.file.deletingLastPathComponent())
     precondition(result.total.sum>0 && m.samples.count>=3 && !result.apps.isEmpty)
   }

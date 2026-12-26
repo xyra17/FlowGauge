@@ -191,7 +191,7 @@ struct Ledger:Codable {
     mutating func check(_ date:Date)->[String] {
         // Quotas are for carrier data, so ordinary Wi-Fi must never trigger them.
         let scope:Scope = .hot
-        let daily=bucket(scope,.today,date), cycle=bucket(scope,.month,date)
+        let daily=bucket(scope,.today,date)
         let day=dayKey(date), month=dayKey(period(date,prefs.reset).0)
         var messages=[String]()
         func emit(_ code:String,_ stamp:String,_ message:String) {
@@ -212,7 +212,9 @@ struct Ledger:Codable {
             }
         }
         test("今日",daily.total.sum,prefs.daily*GB,"day",day)
-        test("本周期",cycle.total.sum,prefs.monthly*GB,"month",month)
+        if prefs.monthly>0 {
+            test("本周期",barTotal(scope,.month,date).sum,prefs.monthly*GB,"month",month)
+        }
         for (name,n) in ranked(daily.apps,.sum) {
             test(name+" 今日",n.sum,(prefs.custom[name] ?? prefs.single)*MB,"app:"+name,day)
         }

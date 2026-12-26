@@ -1,7 +1,38 @@
 import Cocoa
 import Network
 import SwiftUI
-@_silgen_name("terminalpair") func terminalpair(_ master:UnsafeMutablePointer<Int32>, _ slave:UnsafeMutablePointer<Int32>)->Int32
+@_silgen_name("start_nettop") private func startNettop(_ master:UnsafeMutablePointer<Int32>)->pid_t
+
+// Only the main thread signals and reaps this child. A reaped PID is never
+// signalled again, including when the monitor restarts after a reader error.
+final class NettopReader {
+    let processIdentifier:pid_t
+    private var finished=false
+    init?(_ master:inout Int32) {
+        processIdentifier=startNettop(&master)
+        if processIdentifier<=0 {return nil}
+    }
+    var isRunning:Bool {
+        guard !finished else {return false}
+        var result:pid_t
+        repeat {result=waitpid(processIdentifier,nil,WNOHANG)} while result<0 && errno==EINTR
+        finished=result != 0
+        return !finished
+    }
+    func terminate() {
+        guard isRunning else {return}
+        kill(processIdentifier,SIGTERM)
+        for _ in 0..<25 {
+            if !isRunning {return}
+            usleep(10_000)
+        }
+        if isRunning {
+            kill(processIdentifier,SIGKILL)
+            while waitpid(processIdentifier,nil,0)<0 && errno==EINTR {}
+            finished=true
+        }
+    }
+}
 
 final class Monitor:ObservableObject {
     @Published var ledger=Ledger()
@@ -22,7 +53,7 @@ final class Monitor:ObservableObject {
     var expensive=false, paused=false, failedLoad=false
     var parser=Parser(), cache=[String:IDInfo]()
     var buffer=Data()
-    var proc:Process?
+    var proc:NettopReader?
     var timer:Timer?
     var flush:DispatchWorkItem?
     var lastTick=Date(),lastSave=Date()
@@ -61,20 +92,15 @@ final class Monitor:ObservableObject {
             if self.proc?.isRunning != true && !self.paused { self.startReader() }
             if Date().timeIntervalSince(self.lastTick)>5 {self.tick([:])}
         }
+        timer?.tolerance=0.3
     }
     func startReader() {
         guard !paused, proc?.isRunning != true else{return}
+        flush?.cancel();flush=nil
         parser=Parser();parser.adapter=previous?.name ?? "en0";buffer.removeAll()
-        var master:Int32=0,slave:Int32=0
-        guard terminalpair(&master,&slave)==0 else {problem="应用统计暂不可用，网卡总量仍在记录";return}
+        var master:Int32 = -1
+        guard let p=NettopReader(&master) else {problem="应用统计暂不可用，网卡总量仍在记录";return}
         let reader=FileHandle(fileDescriptor:master,closeOnDealloc:true)
-        let out=FileHandle(fileDescriptor:slave,closeOnDealloc:true)
-        let p=Process()
-        p.executableURL=URL(fileURLWithPath:"/usr/bin/nettop")
-        p.arguments=["-n","-x","-d","-L","0","-s","2","-J","interface,bytes_in,bytes_out"]
-        p.standardOutput=out;p.standardError=FileHandle.nullDevice;p.standardInput=out // A closed stdin makes nettop spin while polling for keys.
-        do {try p.run()} catch {problem="无法启动应用统计，网卡总量仍在记录";return}
-        try? out.close()
         proc=p
         DispatchQueue.global(qos:.utility).async { [weak self] in
             var buf=[UInt8](repeating:0,count:32768)
@@ -89,6 +115,12 @@ final class Monitor:ObservableObject {
                 }
             }
             try? reader.close()
+            DispatchQueue.main.async { [weak self] in
+                guard let self, self.proc===p else{return}
+                self.flush?.cancel()
+                p.terminate()
+                self.proc=nil
+            }
         }
     }
     func read(_ d:Data) {
@@ -99,8 +131,8 @@ final class Monitor:ObservableObject {
             _=parser.line(line)
         }
         flush?.cancel()
-        let item=DispatchWorkItem { [weak self] in
-            guard let self, self.parser.header else{return}
+        let item=DispatchWorkItem { [weak self, weak proc] in
+            guard let self, let proc, self.proc===proc, !self.paused, self.parser.header else{return}
             if !self.parser.first {
                 self.tick(self.parser.entries)
                 self.parser.entries.removeAll(keepingCapacity:true)
@@ -123,7 +155,7 @@ final class Monitor:ObservableObject {
             speed=Bytes();samples=[];reconciliation=AttributionWindow()
             if let change=prior?.bridged(current,now:now), change.sum>0 {
                 ledger.record(Bucket(recovered:change,total:change),hotspot:current.hot,date:now)
-                let notes=ledger.check(now)
+                let notes=current.hot ? ledger.check(now):[]
                 if !notes.isEmpty {alert(notes)}
                 save()
             }
@@ -143,7 +175,7 @@ final class Monitor:ObservableObject {
         }
         var next=ledger
         next.record(reconciliation.place(raw,amount,now,current.key),hotspot:current.hot,date:now)
-        let notes=next.check(now)
+        let notes=current.hot ? next.check(now):[]
         ledger=next
         if !notes.isEmpty {alert(notes)}
         if !notes.isEmpty || now.timeIntervalSince(lastSave)>=15 {save()}
@@ -162,11 +194,12 @@ final class Monitor:ObservableObject {
         ledger.prefs=prefs
         if clear {ledger.balance=nil}
         if let b=balanceGB {ledger.balance=Balance(at:Date(),initial:b*GB)}
-        let notes=ledger.check(Date())
+        let notes=live == .hot ? ledger.check(Date()):[]
         if !notes.isEmpty {alert(notes)}
         save();statusChanged()
     }
     func stop(){
+        guard !paused else{return}
         paused=true;flush?.cancel();timer?.invalidate();pathMonitor.cancel()
         proc?.terminate();proc=nil
         if let prev=previous,let end=link(ledger.prefs.trackMode,expensive),end.key==prev.key {
