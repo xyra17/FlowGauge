@@ -249,7 +249,7 @@ struct Dashboard:View {
     @AppStorage("FlowGauge.mainTheme") private var theme=GaugeTheme.champagne
     @AppStorage("FlowGauge.sidebar") private var sidebar=true
     @ObservedObject var m:Monitor
-    @State var scope:Scope = .hot
+    private var scope:Scope {m.dashboardScope}
     @State var span:Span = .today
     @State var order:Order = .sum
     @State var panel:Panel?
@@ -325,7 +325,7 @@ struct Dashboard:View {
             VStack(spacing:3){
                 ForEach(Scope.allCases){ s in
                     RailAction(title:s.rawValue,icon:s == .hot ? "personalhotspot":s == .other ? "wifi":"globe",selected:scope == s,live:m.live==s) {
-                        scope=s
+                        m.dashboardOverride=s
                     }.help(s==m.live ? s.rawValue+" · 当前连接":s.rawValue)
                 }
             }
@@ -421,7 +421,7 @@ struct Dashboard:View {
         HStack(spacing:0) {
             ForEach(Scope.allCases){ s in
                 Button {
-                    withAnimation(reduceMotion ? nil:.easeOut(duration:0.18)){scope=s}
+                    withAnimation(reduceMotion ? nil:.easeOut(duration:0.18)){m.dashboardOverride=s}
                 } label:{
                     HStack(spacing:5) {
                         Image(systemName:s == .hot ? "personalhotspot":s == .other ? "wifi":"globe")
@@ -669,11 +669,11 @@ private struct AppRow:View {
     }
 }
 struct BarPreview:View {
-    let ledger:Ledger, prefs:Prefs, limit:Double
+    let ledger:Ledger, prefs:Prefs, limit:Double, current:Scope
     var body:some View {
         let gauge:MenuGauge = {
             var p=prefs;p.daily=limit
-            return BarUsage(ledger,p).gauge
+            return BarUsage(ledger,p,current:current).gauge
         }()
         HStack {
             Text("实际大小预览").foregroundStyle(.secondary)
@@ -786,19 +786,22 @@ struct SettingsView:View {
                 } header:{Text("手机套餐")} footer:{Text("余额留空保留原记录。仅扣除校准后本机热点用量，无法获知手机或其他设备消耗。新周期需重新校准。")}
                 if !focusBalance {
                 Section {
-                    Picker("统计范围",selection:Binding(get:{prefs.barScope ?? .hot},set:{prefs.barScope=$0})){ForEach(Scope.allCases){Text($0.rawValue).tag($0)}}
+                    Picker("统计范围",selection:$prefs.barScope) {
+                        Text("跟随当前网络").tag(nil as Scope?)
+                        ForEach(Scope.allCases){Text($0.rawValue).tag(Optional($0))}
+                    }
                     Picker("显示布局",selection:Binding(get:{prefs.layout},set:{prefs.barLayout=$0})){ForEach(BarLayout.allCases,id:\.self){Text($0.label).tag($0)}}
                     Toggle(prefs.layout == .today && prefs.singleStyle == "metric" ? "在下方显示 TODAY":"显示周期标签",isOn:Binding(get:{!(prefs.compactBar ?? true)},set:{prefs.compactBar = !$0}))
                     if prefs.layout == .today {
                         Picker("今日样式",selection:Binding(get:{prefs.singleStyle},set:{prefs.showGauge=($0 != "plain");prefs.barStyle=$0})){Text("标准数字").tag("metric");Text("圆体数字").tag("plain");Text("数码刻度").tag("digital");Text("进度圆环").tag("ring")}
                         if prefs.singleStyle == "metric" {Toggle("显示收发箭头",isOn:Binding(get:{prefs.barArrows ?? true},set:{prefs.barArrows=$0}))}
-                        if prefs.usesProgress && ((prefs.barScope ?? .hot) != prefs.scope || (valid(daily) ?? 0)==0) {Text("要显示每日进度，请设置每天总量，并让统计范围和提醒范围保持一致。").font(.caption).foregroundStyle(.secondary)}
+                        if prefs.usesProgress && (prefs.menuScope(on:m.currentScope) != prefs.scope || (valid(daily) ?? 0)==0) {Text("每日进度仅在显示手机热点用量且已设置每日上限时可用。").font(.caption).foregroundStyle(.secondary)}
                     }
-                    if !prefs.usesProgress || (prefs.barScope ?? .hot) != prefs.scope || (valid(daily) ?? 0)==0 {
+                    if !prefs.usesProgress || prefs.menuScope(on:m.currentScope) != prefs.scope || (valid(daily) ?? 0)==0 {
                         Picker("字号（磅）",selection:Binding(get:{prefs.textSize},set:{prefs.barTextSize=$0})){ForEach(BarTextSize.allCases,id:\.self){size in Text(num(Double(size.points(paired:prefs.layout.paired)))).tag(size)}}.pickerStyle(.segmented)
                         Picker("数字配色",selection:Binding(get:{prefs.palette},set:{prefs.barPalette=$0})){ForEach(BarPalette.allCases,id:\.self){Text($0.label).tag($0)}}.pickerStyle(.segmented)
                     }
-                    BarPreview(ledger:m.ledger,prefs:prefs,limit:valid(daily) ?? 0)
+                    BarPreview(ledger:m.ledger,prefs:prefs,limit:valid(daily) ?? 0,current:m.currentScope)
                 } header:{Text("菜单栏")} footer:{Text("本周从周一开始，本月从 1 日开始。只统计本机有记录的用量。")}
                 Section {
                     Picker("当前网络识别",selection:$prefs.trackMode){Text("自动识别").tag(0);Text("始终当作手机热点").tag(1);Text("始终当作普通网络").tag(2)}

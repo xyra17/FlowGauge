@@ -49,7 +49,7 @@ class AppDelegate:NSObject,NSApplicationDelegate,NSWindowDelegate {
         m.alert={ [weak self] notes in self?.notify(notes) }
         m.statusChanged={ [weak self] in self?.refresh() }
         m.start();refresh()
-        let view=NSHostingController(rootView:Dashboard(m:m,scope:m.ledger.prefs.barScope ?? .hot))
+        let view=NSHostingController(rootView:Dashboard(m:m))
         window=NSWindow(contentViewController:view)
         window.title="流量表";window.titleVisibility = .hidden;window.titlebarAppearsTransparent=true
         window.styleMask=[.titled,.closable,.miniaturizable,.resizable]
@@ -71,15 +71,18 @@ class AppDelegate:NSObject,NSApplicationDelegate,NSWindowDelegate {
         #endif
     }
     @objc func show(){
+        m.refreshConnection()
+        m.openDashboard()
+        if window?.isMiniaturized == true {window?.deminiaturize(nil)}
         NSApp.activate(ignoringOtherApps:true);window?.makeKeyAndOrderFront(nil)
     }
     func applicationShouldHandleReopen(_ sender:NSApplication,hasVisibleWindows flag:Bool)->Bool {show();return true}
     func applicationWillTerminate(_ n:Notification){if item != nil {m.stop()}}
     func windowWillClose(_ n:Notification){m.save()}
     func refresh(){
-        let scope=m.ledger.prefs.barScope ?? .hot
         let prefs=m.ledger.prefs
-        let usage=BarUsage(m.ledger,prefs)
+        let usage=BarUsage(m.ledger,prefs,current:m.currentScope)
+        let scope=usage.scope
         let total=usage.today, gauge=usage.gauge
         guard let button=item.button else{return}
         // A translucent menu bar can have a different appearance than the main window.

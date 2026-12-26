@@ -37,6 +37,20 @@ final class NettopReader {
 final class Monitor:ObservableObject {
     @Published var ledger=Ledger()
     @Published var live:Scope?=nil
+    // Manual browsing lasts until the next explicit open, never a sampling tick.
+    @Published var dashboardOverride:Scope?
+    var currentScope:Scope {
+        live ?? ledger.checkpoint.map { $0.hot ? .hot:.other } ?? .all
+    }
+    var dashboardScope:Scope {dashboardOverride ?? currentScope}
+    func openDashboard() {
+        dashboardOverride=nil
+    }
+    // Read routing changes immediately without moving the byte-count baseline.
+    func refreshConnection() {
+        let network:Scope?=link(ledger.prefs.trackMode,expensive).map { $0.hot ? .hot:.other }
+        if live != network {live=network;statusChanged()}
+    }
     @Published var speed=Bytes()
     @Published var problem=""
     @Published var currentDate=Date()
@@ -81,7 +95,11 @@ final class Monitor:ObservableObject {
             failedLoad=true;problem="无法读取数据文件，请检查文件夹权限。已保留原文件，当前统计仅暂存。"
         }
         pathMonitor.pathUpdateHandler={ [weak self] p in
-            DispatchQueue.main.async {self?.expensive=p.isExpensive && p.status == .satisfied}
+            DispatchQueue.main.async {
+                guard let self, !self.paused else {return}
+                self.expensive=p.isExpensive && p.status == .satisfied
+                self.refreshConnection()
+            }
         }
         pathMonitor.start(queue:DispatchQueue(label:"FlowGauge.wifi"))
         lastTick=Date()
@@ -190,8 +208,10 @@ final class Monitor:ObservableObject {
         } catch {problem="统计未能写入磁盘，请检查剩余空间"}
     }
     func apply(_ prefs:Prefs, balanceGB:Double?,clear:Bool=false) {
-        if prefs.trackMode != ledger.prefs.trackMode {previous=nil;ledger.checkpoint=nil}
+        let networkChanged=prefs.trackMode != ledger.prefs.trackMode
+        if networkChanged {previous=nil;ledger.checkpoint=nil}
         ledger.prefs=prefs
+        if networkChanged {refreshConnection()}
         if clear {ledger.balance=nil}
         if let b=balanceGB {ledger.balance=Balance(at:Date(),initial:b*GB)}
         let notes=live == .hot ? ledger.check(Date()):[]

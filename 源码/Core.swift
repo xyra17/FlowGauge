@@ -108,7 +108,9 @@ struct Prefs:Codable {
     var custom=[String:Double]()
     var reset=1, early=80, warning=1.0
     var trackMode=0
+    // nil follows the connection. Explicit choices pin only the menu bar.
     var barScope:Scope?
+    func menuScope(on current:Scope)->Scope {barScope ?? current}
     var compactBar:Bool?
     var showGauge:Bool?
     var barStyle:String?

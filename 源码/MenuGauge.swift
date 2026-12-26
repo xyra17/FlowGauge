@@ -134,11 +134,12 @@ struct UsageReadout:Equatable {
 struct BarUsage {
     let today:Bytes, primary:Bytes
     let gauge:MenuGauge
-    init(_ ledger:Ledger,_ prefs:Prefs,_ now:Date=Date()) {
-        let scope=prefs.barScope ?? .hot
+    let scope:Scope
+    init(_ ledger:Ledger,_ prefs:Prefs,_ now:Date=Date(),current:Scope) {
+        scope=prefs.menuScope(on:current)
         today=ledger.barTotal(scope,.today,now)
         primary=prefs.layout.first == .today ? today:ledger.barTotal(scope,prefs.layout.first,now)
-        gauge=MenuGauge(bytes:today.sum,prefs:prefs,primary:primary.sum)
+        gauge=MenuGauge(bytes:today.sum,prefs:prefs,primary:primary.sum,current:current)
     }
 }
 
@@ -151,12 +152,12 @@ struct MenuGauge: Equatable {
     let showsRing:Bool
     let digital:Bool
     let readout:UsageReadout?
-    init(bytes:Double, prefs:Prefs,primary:Double?=nil) {
-        let decoration=prefs.usesProgress && prefs.daily>0 && (prefs.barScope ?? .hot)==prefs.scope ? prefs.singleStyle:"plain"
+    init(bytes:Double, prefs:Prefs,primary:Double?=nil,current:Scope = .hot) {
+        let decoration=prefs.usesProgress && prefs.daily>0 && prefs.menuScope(on:current)==prefs.scope ? prefs.singleStyle:"plain"
         digital=decoration=="digital"
         readout=decoration=="plain" ? UsageReadout(layout:prefs.layout,primary:primary ?? bytes,today:bytes,compact:prefs.compactBar ?? true,palette:prefs.palette,textSize:prefs.textSize,metric:prefs.singleStyle=="metric",arrows:prefs.barArrows ?? true):nil
         text=barText(bytes,compact:prefs.compactBar ?? true)
-        guard prefs.daily>0, (prefs.barScope ?? .hot)==prefs.scope else {
+        guard prefs.daily>0, prefs.menuScope(on:current)==prefs.scope else {
             percent=nil; tone = .normal; showsRing=false;return
         }
         let ratio=bytes/(prefs.daily*GB)

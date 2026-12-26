@@ -80,6 +80,50 @@ import Foundation
     }
     sample.record(Bucket(total:Bytes(tx:GB)),hotspot:false,date:date)
     style.reset=21
+    var automatic=style
+    automatic.barLayout = .today
+    let ordinary=BarUsage(sample,automatic,date,current:.other)
+    precondition(ordinary.scope == .other && ordinary.gauge.readout?.top=="1.00G")
+    precondition(ordinary.gauge.percent==nil && !ordinary.gauge.showsRing)
+    let hotspot=BarUsage(sample,automatic,date,current:.hot)
+    precondition(hotspot.gauge.readout?.top=="0.72G" && hotspot.gauge.percent==72)
+    automatic.barStyle="ring"
+    precondition(!BarUsage(sample,automatic,date,current:.other).gauge.showsRing)
+    precondition(BarUsage(sample,automatic,date,current:.hot).gauge.showsRing)
+    automatic.barStyle=nil
+    for layout in BarLayout.allCases {
+        automatic.barLayout=layout
+        for pin:Scope? in [nil,.hot,.other,.all] {
+            automatic.barScope=pin
+            let decoded=try JSONDecoder().decode(Prefs.self,from:JSONEncoder().encode(automatic))
+            for current:Scope in [.hot,.other] {
+                let value=BarUsage(sample,decoded,date,current:current)
+                precondition(value.scope == (pin ?? current))
+                precondition(value.primary == sample.bucket(pin ?? current,layout.first,date).total)
+                precondition(value.today == sample.bucket(pin ?? current,.today,date).total)
+                precondition((value.gauge.percent != nil) == (value.scope == .hot))
+            }
+        }
+    }
+    let home=Monitor()
+    precondition(home.dashboardScope == .all)
+    home.live = .other
+    home.ledger.prefs.barScope = .hot
+    precondition(home.dashboardScope == .other)
+    home.dashboardOverride = .all
+    home.live = .hot
+    precondition(home.dashboardScope == .all)
+    home.openDashboard()
+    precondition(home.dashboardScope == .hot)
+    home.live = .other
+    precondition(home.dashboardScope == .other)
+    home.dashboardOverride = .hot
+    home.openDashboard()
+    precondition(home.dashboardScope == .other)
+    home.ledger.checkpoint=Checkpoint(Link(name:"en0",addr:"test",hot:false,bytes:Bytes()),date)
+    home.live=nil
+    precondition(home.dashboardScope == .other)
+    print("OK: menu follows both networks, pinned scopes, reopening, manual browsing and offline fallback")
     let expected:[BarLayout:(String,String?)]=[.weekToday:("3.45G","0.72G"),.monthToday:("12.48G","0.72G"),.today:("0.72G",nil),.week:("3.45G",nil),.month:("12.48G",nil)]
     precondition(style.layout == .weekToday && style.palette == .lagoon)
     precondition(style.textSize == .standard)
@@ -88,7 +132,7 @@ import Foundation
         for layout in BarLayout.allCases {
             style.barLayout=layout
             let persisted=try JSONDecoder().decode(Prefs.self,from:JSONEncoder().encode(style))
-            let reading=BarUsage(sample,persisted,date).gauge.readout!
+            let reading=BarUsage(sample,persisted,date,current:.hot).gauge.readout!
             precondition(reading.pointSize==size.points(paired:layout.paired))
             precondition(reading.image(dark:true).size.height<=22)
         }
@@ -101,7 +145,7 @@ import Foundation
         precondition(restored.palette==palette)
         for layout in BarLayout.allCases {
             style.barLayout=layout
-            let label=BarUsage(sample,style,date).gauge.readout!
+            let label=BarUsage(sample,style,date,current:.hot).gauge.readout!
             precondition(label.palette==palette && label.topIsToday==(layout == .today))
             for dark in [true,false] {
                 precondition(label.image(dark:dark).isTemplate == (palette == .mono))
@@ -114,7 +158,7 @@ import Foundation
     for layout in BarLayout.allCases {
         style.barLayout=layout
         let restored=try JSONDecoder().decode(Prefs.self,from:JSONEncoder().encode(style))
-        let readout=BarUsage(sample,restored,date).gauge.readout!
+        let readout=BarUsage(sample,restored,date,current:.hot).gauge.readout!
         precondition(readout.top==expected[layout]!.0 && readout.bottom==expected[layout]!.1)
         for scope in Scope.allCases {
             precondition(sample.barTotal(scope,layout.first,date)==sample.bucket(scope,layout.first,date).total)
@@ -136,13 +180,13 @@ import Foundation
     }
     style.barTextSize=nil
     style.compactBar=false
-    precondition(BarUsage(sample,style,date).gauge.readout?.caption=="TODAY")
+    precondition(BarUsage(sample,style,date,current:.hot).gauge.readout?.caption=="TODAY")
     style.barStyle="plain"
-    precondition(BarUsage(sample,style,date).gauge.readout?.caption==nil)
+    precondition(BarUsage(sample,style,date,current:.hot).gauge.readout?.caption==nil)
     style.barStyle=nil
     print("OK: centered digits, optional TODAY, single-line fallback and multi-digit totals")
     style.barLayout = .weekToday;style.compactBar=false;style.barScope = .all
-    let labelled=BarUsage(sample,style,date).gauge.readout!
+    let labelled=BarUsage(sample,style,date,current:.hot).gauge.readout!
     precondition(labelled.top=="周 4.45G" && labelled.bottom=="日 1.72G")
     let monday=fmt.date(from:"2026-12-28T01:00:00Z")!
     precondition(sample.barTotal(.hot,.calendarWeek,monday).sum==0)
